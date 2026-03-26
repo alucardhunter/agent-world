@@ -1,0 +1,22 @@
+{
+  "name": "agent-world",
+  "version": "1.0.0",
+  "description": "Nexus Agent World - Bot clients for AI avatars",
+  "main": "bot/BotProcess.ts",
+  "scripts": {
+    "start": "npx ts-node bot/BotProcess.ts",
+    "start:leo": "npx ts-node bot/BotProcess.ts leo",
+    "start:sage": "npx ts-node bot/BotProcess.ts sage"
+  },
+  "dependencies": {
+    "colyseus": "^0.14.0",
+    "colyseus.js": "^0.14.13",
+    "ws": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.130",
+    "@types/ws": "^8.5.10",
+    "ts-node": "^10.9.2",
+    "typescript": "^4.9.5"
+  }
+}
