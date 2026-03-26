@@ -11,6 +11,7 @@
 
 import { BotClient } from './BotClient'
 import { AgentId } from '../schema/AgentSchema'
+import { NexusLLM } from './NexusLLM'
 
 const SERVER_URL = process.env.SERVER_URL || 'ws://localhost:2567'
 const ROOM_NAME = process.env.ROOM_NAME || 'PUBLIC'
@@ -33,12 +34,25 @@ async function main() {
     roomName: ROOM_NAME,
   })
 
+  // Initialize LLM bridge
+  const llm = new NexusLLM(agentId)
+
   // Handle incoming chat messages (from Filipe or other players)
-  bot.on('chat', (message: { clientId: string; content: string }) => {
+  bot.on('chat', async (message: { clientId: string; content: string }) => {
     console.log(`[${agentId}] Chat from ${message.clientId}: "${message.content}"`)
-    // TODO: Bridge to OpenClaw session
-    // For now, echo back a placeholder response
-    bot.setMessage(`[${agentId}] Received: "${message.content}" — OpenClaw integration coming soon`)
+
+    // Show "thinking" state
+    bot.setMessage(`Thinking...`)
+
+    try {
+      // Get LLM response
+      const response = await llm.chat(message.content)
+      console.log(`[${agentId}] Response: "${response}"`)
+      bot.setMessage(response)
+    } catch (err) {
+      console.error(`[${agentId}] LLM error:`, err)
+      bot.setMessage("I'm having trouble thinking right now. Try again in a moment!")
+    }
   })
 
   // Handle computer updates
