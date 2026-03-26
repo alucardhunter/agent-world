@@ -1,4 +1,4 @@
-import Colyseus from 'colyseus.js'
+import { Client, Room } from 'colyseus.js'
 import { AgentId, AGENT_STARTING_POSITIONS } from '../schema/AgentSchema'
 
 export interface BotConfig {
@@ -10,8 +10,8 @@ export interface BotConfig {
 const UPDATE_INTERVAL_MS = 100 // 10Hz
 
 export class BotClient {
-  private client: Colyseus.Client | null = null
-  private room: Colyseus.Room | null = null
+  private client: Client | null = null
+  private room: Room | null = null
   private agentId: AgentId
   private serverUrl: string
   private roomName: string
@@ -35,7 +35,7 @@ export class BotClient {
     this.state = 'connecting'
     console.log(`[${this.agentId}] Connecting to ${this.serverUrl}...`)
 
-    this.client = new Colyseus.Client(this.serverUrl)
+    this.client = new Client(this.serverUrl)
 
     try {
       this.room = await this.client.joinOrCreate(this.roomName, {
@@ -60,14 +60,9 @@ export class BotClient {
         anim: this.anim,
       })
 
-      // Listen for state changes (players joining/leaving)
-      this.room.state.players.onAdd((player: any, sessionId: string) => {
-        console.log(`[${this.agentId}] Player joined:`, sessionId)
-      })
-
-      this.room.state.players.onRemove((player: any, sessionId: string) => {
-        console.log(`[${this.agentId}] Player left:`, sessionId)
-      })
+      // Note: state.players and state.agents are plain JS objects on the bot client side
+      // (MapSchema methods like onAdd/onRemove are not available after deserialization).
+      // For bot purposes, we only care about incoming chat messages.
 
       // Listen for chat messages from other players
       this.room.onMessage('addChatMessage', (message: { clientId: string; content: string }) => {

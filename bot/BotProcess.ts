@@ -14,7 +14,7 @@ import { AgentId } from '../schema/AgentSchema'
 import { NexusLLM } from './NexusLLM'
 
 const SERVER_URL = process.env.SERVER_URL || 'ws://localhost:2567'
-const ROOM_NAME = process.env.ROOM_NAME || 'PUBLIC'
+const ROOM_NAME = process.env.ROOM_NAME || 'skyoffice'
 
 async function main() {
   const agentIdArg = process.argv[2]?.toLowerCase()
