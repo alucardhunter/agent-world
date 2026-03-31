@@ -48,6 +48,9 @@ export class NexusLLM {
       { role: 'user', content: userMessage },
     ]
 
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 60000) // 60s timeout
+
     try {
       const response = await fetch(`${OLLAMA_BASE}/api/chat`, {
         method: 'POST',
@@ -57,7 +60,9 @@ export class NexusLLM {
           messages,
           stream: false,
         }),
+        signal: controller.signal,
       })
+      clearTimeout(timeout)
 
       if (!response.ok) {
         const errText = await response.text()

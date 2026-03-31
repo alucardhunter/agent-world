@@ -1,9 +1,9 @@
 /**
  * Nexus Bot Client Entry Point
- * 
+ *
  * Connects a bot avatar to the Colyseus server and bridges
  * communication with OpenClaw agent sessions.
- * 
+ *
  * Usage:
  *   npx ts-node BotProcess.ts leo
  *   npx ts-node BotProcess.ts sage
@@ -18,7 +18,7 @@ const ROOM_NAME = process.env.ROOM_NAME || 'skyoffice'
 
 async function main() {
   const agentIdArg = process.argv[2]?.toLowerCase()
-  
+
   if (!agentIdArg || !Object.values(AgentId).includes(agentIdArg as AgentId)) {
     console.error(`Usage: npx ts-node BotProcess.ts <agent-id>`)
     console.error(`Valid agents: ${Object.values(AgentId).join(', ')}`)
