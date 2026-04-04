@@ -19,18 +19,42 @@ const VAULT_PATH = process.env.VAULT_PATH || '/container/vault/agents'
  * Load persistent memory for an agent from the vault.
  */
 function loadAgentMemory(agentId: AgentId): string {
-  const memoryPath = path.join(VAULT_PATH, agentId.toLowerCase(), 'memory', 'MEMORY.md')
+  // Map agent ID to vault directory name
+  const agentDirMap: Record<string, string> = {
+    'leo': 'leo',
+    'sage': 'sage',
+    'iris': 'iris',
+    'scout': 'scout',
+  }
+  
+  const agentDir = agentDirMap[agentId.toLowerCase()] || agentId.toLowerCase()
+  const memoryPath = path.join(VAULT_PATH, agentDir, 'memory', 'MEMORY.md')
+  
+  console.log(`[NexusLLM] Loading memory for ${agentId} from: ${memoryPath}`)
   
   try {
     if (fs.existsSync(memoryPath)) {
       const memory = fs.readFileSync(memoryPath, 'utf-8')
-      console.log(`[${agentId}] Loaded memory from ${memoryPath} (${memory.length} chars)`)
+      console.log(`[NexusLLM] ✓ Loaded ${memory.length} chars of memory for ${agentId}`)
       return memory
     } else {
-      console.log(`[${agentId}] No memory file found at ${memoryPath}`)
+      console.log(`[NexusLLM] ✗ No memory file at ${memoryPath}`)
+      // Try alternative paths
+      const altPaths = [
+        path.join(VAULT_PATH, '..', '..', 'agents', agentDir, 'memory', 'MEMORY.md'),
+        path.join(process.cwd(), '..', 'agents', agentDir, 'memory', 'MEMORY.md'),
+      ]
+      for (const altPath of altPaths) {
+        console.log(`[NexusLLM] Trying alt path: ${altPath}`)
+        if (fs.existsSync(altPath)) {
+          const memory = fs.readFileSync(altPath, 'utf-8')
+          console.log(`[NexusLLM] ✓ Loaded ${memory.length} chars from alt path`)
+          return memory
+        }
+      }
     }
   } catch (err) {
-    console.error(`[${agentId}] Failed to load memory:`, err)
+    console.error(`[NexusLLM] ✗ Failed to load memory for ${agentId}:`, err)
   }
   
   return ''
