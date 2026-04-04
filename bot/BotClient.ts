@@ -1,6 +1,13 @@
 import { Client, Room } from 'colyseus.js'
 import { AgentId, AGENT_STARTING_POSITIONS } from '../schema/AgentSchema'
 
+// Message types matching the Colyseus server (Message enum values)
+// ADD_CHAT_MESSAGE = 10, UPDATE_PLAYER = 0
+const Message = {
+  UPDATE_PLAYER: 0,
+  ADD_CHAT_MESSAGE: 10,
+} as const
+
 export interface BotConfig {
   agentId: AgentId
   serverUrl: string
@@ -54,7 +61,7 @@ export class BotClient {
       this.anim = start.anim
 
       // Send initial position to server
-      this.room.send('updatePlayer', {
+      this.room.send(Message.UPDATE_PLAYER, {
         x: this.x,
         y: this.y,
         anim: this.anim,
@@ -65,7 +72,7 @@ export class BotClient {
       // For bot purposes, we only care about incoming chat messages.
 
       // Listen for chat messages from other players
-      this.room.onMessage('addChatMessage', (message: { clientId: string; content: string }) => {
+      this.room.onMessage(Message.ADD_CHAT_MESSAGE, (message: { clientId: string; content: string }) => {
         // Don't process our own messages
         if (message.clientId === this.sessionId) return
 
@@ -104,7 +111,7 @@ export class BotClient {
 
     this.updateTimer = setInterval(() => {
       if (this.room && this.state === 'joined') {
-        this.room.send('updatePlayer', {
+        this.room.send(Message.UPDATE_PLAYER, {
           x: this.x,
           y: this.y,
           anim: this.anim,
@@ -145,7 +152,7 @@ export class BotClient {
   setMessage(message: string) {
     this.currentMessage = message
     if (this.room) {
-      this.room.send('addChatMessage', { content: message })
+      this.room.send(Message.ADD_CHAT_MESSAGE, { content: message })
     }
   }
 
