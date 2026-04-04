@@ -2,10 +2,11 @@ import { Client, Room } from 'colyseus.js'
 import { AgentId, AGENT_STARTING_POSITIONS } from '../schema/AgentSchema'
 
 // Message types matching the Colyseus server (Message enum values)
-// ADD_CHAT_MESSAGE = 10, UPDATE_PLAYER = 0
+// ADD_CHAT_MESSAGE = 10, SEND_ROOM_DATA = 11, UPDATE_PLAYER = 0
 const Message = {
   UPDATE_PLAYER: 0,
   ADD_CHAT_MESSAGE: 10,
+  SEND_ROOM_DATA: 11,
 } as const
 
 export interface BotConfig {
@@ -87,6 +88,12 @@ export class BotClient {
       // Listen for computer interactions
       this.room.onMessage('computerUpdated', (message: any) => {
         const handler = this.messageHandlers.get('computerUpdated')
+        if (handler) handler(message)
+      })
+
+      // Listen for room data (type 11)
+      this.room.onMessage(Message.SEND_ROOM_DATA, (message: any) => {
+        const handler = this.messageHandlers.get('roomData')
         if (handler) handler(message)
       })
 
