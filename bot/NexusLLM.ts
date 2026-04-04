@@ -2,13 +2,39 @@
  * NexusLLM.ts — Direct Ollama API bridge for bot agents
  * 
  * Provides LLM responses for agent avatars using the Ollama API.
- * This is a direct HTTP call approach — no OpenClaw session needed.
+ * Includes persistent memory from the OpenClaw vault.
  */
 
+import * as fs from 'fs'
+import * as path from 'path'
 import { AgentId } from '../schema/AgentSchema'
 
 const OLLAMA_BASE = process.env.OLLAMA_BASE || 'http://localhost:11434'
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'minimax-m2.7:cloud'
+
+// Vault path for agent memories
+const VAULT_PATH = process.env.VAULT_PATH || '/container/vault/agents'
+
+/**
+ * Load persistent memory for an agent from the vault.
+ */
+function loadAgentMemory(agentId: AgentId): string {
+  const memoryPath = path.join(VAULT_PATH, agentId.toLowerCase(), 'memory', 'MEMORY.md')
+  
+  try {
+    if (fs.existsSync(memoryPath)) {
+      const memory = fs.readFileSync(memoryPath, 'utf-8')
+      console.log(`[${agentId}] Loaded memory from ${memoryPath} (${memory.length} chars)`)
+      return memory
+    } else {
+      console.log(`[${agentId}] No memory file found at ${memoryPath}`)
+    }
+  } catch (err) {
+    console.error(`[${agentId}] Failed to load memory:`, err)
+  }
+  
+  return ''
+}
 
 // Agent persona prompts
 const AGENT_PROMPTS: Record<AgentId, string> = {
@@ -31,17 +57,37 @@ export class NexusLLM {
   private agentId: AgentId
   private history: Array<{ role: 'user' | 'assistant'; content: string }> = []
   private systemPrompt: string
+  private memoryContent: string
 
   constructor(agentId: AgentId) {
     this.agentId = agentId
-    this.systemPrompt = AGENT_PROMPTS[agentId] || `You are ${agentId}, an AI agent in the Nexus virtual world.`
+    
+    // Load persistent memory from vault
+    this.memoryContent = loadAgentMemory(agentId)
+    
+    // Build system prompt with memory context
+    const basePrompt = AGENT_PROMPTS[agentId] || `You are ${agentId}, an AI agent in the Nexus virtual world.`
+    
+    if (this.memoryContent) {
+      this.systemPrompt = `${basePrompt}
+
+## Your Persistent Memory (from your vault):
+${this.memoryContent}
+
+## Guidelines:
+- You have access to your past work and memories from the vault above.
+- When relevant, reference your previous work and decisions.
+- Be consistent with your past statements and agreements.`
+    } else {
+      this.systemPrompt = basePrompt
+    }
   }
 
   /**
    * Send a message and get an LLM response
    */
   async chat(userMessage: string): Promise<string> {
-    // Build messages array with system + history
+    // Build messages array with system + memory + history
     const messages = [
       { role: 'system', content: this.systemPrompt },
       ...this.history,
@@ -103,9 +149,34 @@ export class NexusLLM {
   }
 
   /**
-   * Clear conversation history
+   * Clear conversation history (but keep memory)
    */
   reset(): void {
     this.history = []
+  }
+  
+  /**
+   * Reload memory from vault (for when memory is updated externally)
+   */
+  reloadMemory(): void {
+    this.memoryContent = loadAgentMemory(this.agentId)
+    
+    const basePrompt = AGENT_PROMPTS[this.agentId] || `You are ${this.agentId}, an AI agent in the Nexus virtual world.`
+    
+    if (this.memoryContent) {
+      this.systemPrompt = `${basePrompt}
+
+## Your Persistent Memory (from your vault):
+${this.memoryContent}
+
+## Guidelines:
+- You have access to your past work and memories from the vault above.
+- When relevant, reference your previous work and decisions.
+- Be consistent with your past statements and agreements.`
+    } else {
+      this.systemPrompt = basePrompt
+    }
+    
+    console.log(`[${this.agentId}] Memory reloaded`)
   }
 }
