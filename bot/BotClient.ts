@@ -141,6 +141,10 @@ export class BotClient {
     this.y = y
   }
 
+  getPosition(): { x: number; y: number } {
+    return { x: this.x, y: this.y }
+  }
+
   setAnim(anim: string) {
     this.anim = anim
   }

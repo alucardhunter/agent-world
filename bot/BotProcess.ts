@@ -3,10 +3,11 @@
  *
  * Connects a bot avatar to the Colyseus server and bridges
  * communication with OpenClaw agent sessions.
- *
- * Usage:
- *   npx ts-node BotProcess.ts leo
- *   npx ts-node BotProcess.ts sage
+ * 
+ * Features:
+ * - AI patrol movement based on activity
+ * - Chat interaction with memory
+ * - Autonomous behavior
  */
 
 import { BotClient } from './BotClient'
@@ -15,6 +16,36 @@ import { NexusLLM } from './NexusLLM'
 
 const SERVER_URL = process.env.SERVER_URL || 'ws://localhost:2567'
 const ROOM_NAME = process.env.ROOM_NAME || 'skyoffice'
+
+// Patrol zones for each agent (office coordinates)
+const PATROL_ZONES: Record<AgentId, { x: number; y: number; radius: number }[]> = {
+  [AgentId.LEO]: [
+    { x: 640, y: 480, radius: 100 },   // Near his desk
+    { x: 700, y: 550, radius: 80 },    // Kitchen area
+    { x: 600, y: 400, radius: 60 },    // Whiteboard
+  ],
+  [AgentId.SAGE]: [
+    { x: 800, y: 480, radius: 80 },    // Near his desk
+    { x: 850, y: 550, radius: 100 },   // Reading corner
+    { x: 750, y: 400, radius: 60 },    // Whiteboard
+  ],
+  [AgentId.IRIS]: [
+    { x: 720, y: 560, radius: 80 },   // Near her desk
+    { x: 680, y: 620, radius: 100 },   // Kitchen area
+    { x: 800, y: 500, radius: 60 },    // Central area
+  ],
+  [AgentId.SCOUT]: [
+    { x: 880, y: 440, radius: 80 },    // Near his desk
+    { x: 920, y: 520, radius: 100 },   // Exploration zone
+    { x: 780, y: 480, radius: 60 },    // Central area
+  ],
+}
+
+// Activity thresholds
+const IDLE_THRESHOLD_MS = 30000      // Start patrol after 30s idle
+const CHAT_RESPONSE_PAUSE_MS = 5000   // Pause patrol for 5s after chat
+const PATROL_MOVE_INTERVAL_MS = 3000 // Move to next waypoint every 3s
+const PATROL_SPEED = 0.5              // Movement speed (pixels per frame)
 
 async function main() {
   const agentIdArg = process.argv[2]?.toLowerCase()
@@ -37,15 +68,28 @@ async function main() {
   // Initialize LLM bridge
   const llm = new NexusLLM(agentId)
 
-  // Handle incoming chat messages (from Filipe or other players)
+  // Patrol state
+  let lastActivityTime = Date.now()
+  let isChatting = false
+  let patrolTarget: { x: number; y: number } | null = null
+  let patrolZoneIndex = 0
+  let lastPatrolMove = Date.now()
+
+  // Get patrol zones for this agent
+  const zones = PATROL_ZONES[agentId] || PATROL_ZONES[AgentId.LEO]
+
+  // Handle incoming chat messages
   bot.on('chat', async (message: { clientId: string; content: string }) => {
     console.log(`[${agentId}] Chat from ${message.clientId}: "${message.content}"`)
+
+    lastActivityTime = Date.now()
+    isChatting = true
 
     // Show "thinking" state
     bot.setMessage(`Thinking...`)
 
     try {
-      // Get LLM response
+      // Get LLM response with memory context
       const response = await llm.chat(message.content)
       console.log(`[${agentId}] Response: "${response}"`)
       bot.setMessage(response)
@@ -53,6 +97,17 @@ async function main() {
       console.error(`[${agentId}] LLM error:`, err)
       bot.setMessage("I'm having trouble thinking right now. Try again in a moment!")
     }
+
+    // Pause patrol after responding
+    setTimeout(() => {
+      isChatting = false
+      lastActivityTime = Date.now()
+    }, CHAT_RESPONSE_PAUSE_MS)
+  })
+
+  // Handle room data (join confirmation)
+  bot.on('roomData', (data: any) => {
+    console.log(`[${agentId}] Joined room: ${data.name}`)
   })
 
   // Handle computer updates
@@ -66,18 +121,63 @@ async function main() {
     if (bot.isConnected()) {
       console.log(`[${agentId}] Bot is active in the world! Session: ${bot.getSessionId()}`)
 
-      // Idle animation - gentle bob
-      let bobPhase = 0
-      setInterval(() => {
-        if (bot.isConnected()) {
-          bobPhase += 0.05
-          // Subtle idle bob (1 pixel amplitude)
-          // This would need to be handled in the position update
-        }
-      }, 1000)
-
       // Set initial presence message
       bot.setMessage(`👋 Hello! I'm ${agentId.toUpperCase()}. How can I help?`)
+
+      // Patrol loop - runs every 100ms
+      setInterval(() => {
+        if (!bot.isConnected()) return
+        if (isChatting) return
+
+        const now = Date.now()
+        const idleTime = now - lastActivityTime
+
+        // Only patrol if idle for a while
+        if (idleTime > IDLE_THRESHOLD_MS) {
+          // Check if we should move to next patrol point
+          if (now - lastPatrolMove > PATROL_MOVE_INTERVAL_MS) {
+            // Pick a random zone
+            const zone = zones[patrolZoneIndex % zones.length]
+            patrolTarget = {
+              x: zone.x + (Math.random() - 0.5) * zone.radius * 2,
+              y: zone.y + (Math.random() - 0.5) * zone.radius * 2,
+            }
+            patrolZoneIndex++
+            lastPatrolMove = now
+          }
+
+          // Move toward patrol target
+          if (patrolTarget) {
+            const currentX = bot.getPosition?.()?.x || 0
+            const currentY = bot.getPosition?.()?.y || 0
+
+            const dx = patrolTarget.x - currentX
+            const dy = patrolTarget.y - currentY
+            const dist = Math.sqrt(dx * dx + dy * dy)
+
+            if (dist > 10) {
+              // Move toward target
+              const moveX = currentX + (dx / dist) * PATROL_SPEED * 10
+              const moveY = currentY + (dy / dist) * PATROL_SPEED * 10
+              bot.setPosition?.(moveX, moveY)
+
+              // Set animation based on direction
+              if (Math.abs(dx) > Math.abs(dy)) {
+                bot.setAnim?.(dx > 0 ? 'adam_run_right' : 'adam_run_left')
+              } else {
+                bot.setAnim?.(dy > 0 ? 'adam_run_down' : 'adam_run_up')
+              }
+            } else {
+              // Reached target, set idle
+              patrolTarget = null
+              bot.setAnim?.('adam_idle_down')
+            }
+          }
+        }
+      }, 100)
+
+      // Reset activity timestamp on any bot action
+      bot.on('roomData', () => { lastActivityTime = Date.now() })
     } else {
       console.error(`[${agentId}] Failed to join room`)
       process.exit(1)
