@@ -47,6 +47,19 @@ const CHAT_RESPONSE_PAUSE_MS = 5000   // Pause patrol for 5s after chat
 const PATROL_MOVE_INTERVAL_MS = 3000 // Move to next waypoint every 3s
 const PATROL_SPEED = 0.5              // Movement speed (pixels per frame)
 
+// Known bot session IDs - used to filter out bot-to-bot chat noise
+// Bots discover each other by tracking which sessions send chat messages
+// within the first few seconds after joining (rapid messages = likely bot)
+const knownBotSessions: Set<string> = new Set()
+const BOT_DETECTION_WINDOW_MS = 5000  // If a session sends 3+ messages in 5s, it's likely a bot
+const BOT_MESSAGE_THRESHOLD = 3
+
+// Track message frequency per session for bot detection
+const recentMessages: Map<string, number[]> = new Map()
+
+// Track our own session to filter self
+let mySessionId = ''
+
 async function main() {
   const agentIdArg = process.argv[2]?.toLowerCase()
 
@@ -80,7 +93,33 @@ async function main() {
 
   // Handle incoming chat messages
   bot.on('chat', async (message: { clientId: string; content: string }) => {
-    console.log(`[${agentId}] Chat from ${message.clientId}: "${message.content}"`)
+    const senderId = message.clientId
+
+    // Ignore messages from self
+    if (senderId === mySessionId) {
+      return
+    }
+
+    // Track message frequency for bot detection
+    const now = Date.now()
+    const timestamps = recentMessages.get(senderId) || []
+    timestamps.push(now)
+    // Keep only messages in the detection window
+    recentMessages.set(senderId, timestamps.filter(t => now - t < BOT_DETECTION_WINDOW_MS))
+
+    // Check if this sender might be a bot (rapid messages)
+    const msgCount = recentMessages.get(senderId)?.length || 0
+    if (msgCount >= BOT_MESSAGE_THRESHOLD && !knownBotSessions.has(senderId)) {
+      knownBotSessions.add(senderId)
+      console.log(`[${agentId}] Detected bot: ${senderId} (${msgCount} messages in ${BOT_DETECTION_WINDOW_MS}ms)`)
+    }
+
+    // Ignore messages from other known bots
+    if (knownBotSessions.has(senderId)) {
+      return
+    }
+
+    console.log(`[${agentId}] Chat from ${senderId}: "${message.content}"`)
 
     lastActivityTime = Date.now()
     isChatting = true
@@ -119,7 +158,9 @@ async function main() {
     await bot.connect()
 
     if (bot.isConnected()) {
-      console.log(`[${agentId}] Bot is active in the world! Session: ${bot.getSessionId()}`)
+      // Store our own session ID for filtering
+      mySessionId = bot.getSessionId()
+      console.log(`[${agentId}] Bot is active in the world! Session: ${mySessionId}`)
 
       // Set initial presence message
       bot.setMessage(`👋 Hello! I'm ${agentId.toUpperCase()}. How can I help?`)
